@@ -1,4 +1,5 @@
-# Run as Administrator, then sign out or reboot
+#Requires -RunAsAdministrator
+# Sign out or reboot afterwards
 
 function Set-Reg($path, $name, $value, $type = "DWord") {
     if (-not (Test-Path $path)) { New-Item -Path $path -Force | Out-Null }

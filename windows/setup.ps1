@@ -1,22 +1,42 @@
+#Requires -RunAsAdministrator
+
+$failed = @()
+
+function Install-App($id, $source = "winget") {
+    winget install --id $id -e --source $source --accept-package-agreements --accept-source-agreements
+    # The negative codes mean "already installed" and "no newer version"
+    if ($LASTEXITCODE -notin 0, -1978335189, -1978335135) { $script:failed += $id }
+}
+
 # Daily
-winget install --id=Brave.Brave -e                      # Brave
-winget install --id=VideoLAN.VLC -e                     # VLC
-winget install --id=9NCBCSZSJRSB -e --source msstore    # Spotify
-winget install --id=qBittorrent.qBittorrent -e          # qBittorrent
-winget install --id=OBSProject.OBSStudio -e             # OBS Studio
+Install-App "Brave.Brave"               # Brave
+Install-App "VideoLAN.VLC"              # VLC
+Install-App "9NCBCSZSJRSB" "msstore"    # Spotify
+Install-App "qBittorrent.qBittorrent"   # qBittorrent
+Install-App "OBSProject.OBSStudio"      # OBS Studio
 
 # System Tools
-winget install --id=9N8G7TSCL18R -e --source msstore    # NanaZip
-winget install --id=voidtools.Everything -e             # Everything
-winget install --id=XP89DCGQ3K6VLD -e --source msstore  # PowerToys
-winget install --id=WinSCP.WinSCP -e                    # WinSCP
+Install-App "9N8G7TSCL18R" "msstore"    # NanaZip
+Install-App "voidtools.Everything"      # Everything
+Install-App "XP89DCGQ3K6VLD" "msstore"  # PowerToys
+Install-App "WinSCP.WinSCP"             # WinSCP
 
 # Development
-winget install --id=ZedIndustries.Zed -e               # Zed
-winget install --id=Git.Git -e                          # Git
-winget install --id=OpenJS.NodeJS.LTS -e                # Node.js LTS
-winget install --id=Microsoft.OpenJDK.17 -e             # JDK 17
-winget install --id=9NQ7512CXL7T -e --source msstore    # Python
+Install-App "ZedIndustries.Zed"         # Zed
+Install-App "Git.Git"                   # Git
+Install-App "OpenJS.NodeJS.LTS"         # Node.js LTS
+Install-App "Microsoft.OpenJDK.17"      # JDK 17
+Install-App "9NQ7512CXL7T" "msstore"    # Python
 
-# Auto Update (daily at 12:00)
-schtasks /create /tn "Winget Auto Update" /tr "`"$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe`" upgrade --all --silent --accept-package-agreements --accept-source-agreements" /sc daily /st 12:00 /rl highest /f
+# Auto Update (daily at 12:00, or as soon as possible if the PC was off)
+$task = @{
+    TaskName = "Winget Auto Update"
+    Action   = New-ScheduledTaskAction -Execute "$env:LOCALAPPDATA\Microsoft\WindowsApps\winget.exe" -Argument "upgrade --all --silent --accept-package-agreements --accept-source-agreements"
+    Trigger  = New-ScheduledTaskTrigger -Daily -At "12:00"
+    Settings = New-ScheduledTaskSettingsSet -StartWhenAvailable
+    RunLevel = "Highest"
+    Force    = $true
+}
+Register-ScheduledTask @task | Out-Null
+
+if ($failed) { Write-Warning "Failed to install: $($failed -join ', ')" }
