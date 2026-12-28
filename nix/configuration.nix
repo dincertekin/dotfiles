@@ -1,43 +1,29 @@
-{ config, pkgs, lib, ... }:
+{ pkgs, ... }:
 
-let
-  extensions = with pkgs.gnomeExtensions; [
-    dash-to-dock
-    blur-my-shell
-    appindicator
-    just-perfection
-    logo-menu
-  ];
-in
 {
   imports = [ ./hardware-configuration.nix ];
 
   # Boot
   boot.loader.systemd-boot.enable = true;
+  boot.loader.systemd-boot.configurationLimit = 10;
+  boot.loader.systemd-boot.editor = false; # no root shell by editing the boot entry
   boot.loader.efi.canTouchEfiVariables = true;
+  boot.tmp.cleanOnBoot = true;
 
   # System
   networking.hostName = "hacklab";
-  networking.networkmanager.enable = true;
   time.timeZone = "Europe/Vilnius";
   i18n.defaultLocale = "en_US.UTF-8";
   nixpkgs.config.allowUnfree = true;
+  hardware.enableRedistributableFirmware = true;
+  services.fwupd.enable = true;
 
-  # Desktop
-  services.displayManager.gdm.enable = true;
-  services.desktopManager.gnome.enable = true;
-
-  environment.gnome.excludePackages = with pkgs; [
-    gnome-tour
-    epiphany
-    geary
-    gnome-music
-    totem
-    yelp
-  ];
+  # Desktop: Cinnamon with its default apps, theme and settings
+  services.xserver.enable = true;
+  services.xserver.displayManager.lightdm.enable = true;
+  services.xserver.desktopManager.cinnamon.enable = true;
 
   # Audio
-  services.pulseaudio.enable = false;
   security.rtkit.enable = true;
   services.pipewire = {
     enable = true;
@@ -45,42 +31,80 @@ in
     pulse.enable = true;
   };
 
-  # User
+  # User (no docker or libvirtd group: both are equal to passwordless root)
   users.users.dincertekin = {
     isNormalUser = true;
-    extraGroups = [ "wheel" "networkmanager" "docker" "wireshark" "libvirtd" ];
+    extraGroups = [ "wheel" "networkmanager" "wireshark" ];
   };
 
-  # Development
-  virtualisation.docker = {
-    enable = true;
-    # Published ports bypass the firewall, so bind them to localhost by default
-    daemon.settings.ip = "127.0.0.1";
+  # --- Hardening ---
+
+  security.sudo.execWheelOnly = true;
+  security.apparmor.enable = true;
+  security.protectKernelImage = true; # also disables hibernation
+  nix.settings.allowed-users = [ "@wheel" ];
+
+  boot.kernelParams = [
+    "slab_nomerge"
+    "init_on_alloc=1"
+    "page_alloc.shuffle=1"
+    "randomize_kstack_offset=on"
+    "vsyscall=none"
+  ];
+
+  # Rarely used network protocols with a history of kernel bugs
+  boot.blacklistedKernelModules = [ "dccp" "sctp" "rds" "tipc" ];
+
+  boot.kernel.sysctl = {
+    # Kernel
+    "kernel.kptr_restrict" = 2;
+    "kernel.dmesg_restrict" = 1;
+    "kernel.unprivileged_bpf_disabled" = 1;
+    "net.core.bpf_jit_harden" = 2;
+    "kernel.yama.ptrace_scope" = 1; # gdb can debug what it starts, attaching needs sudo
+
+    # Files
+    "fs.protected_fifos" = 2;
+    "fs.protected_regular" = 2;
+    "fs.suid_dumpable" = 0;
+
+    # Network
+    "net.ipv4.tcp_syncookies" = 1;
+    "net.ipv4.tcp_rfc1337" = 1;
+    "net.ipv4.conf.all.accept_redirects" = 0;
+    "net.ipv4.conf.default.accept_redirects" = 0;
+    "net.ipv4.conf.all.secure_redirects" = 0;
+    "net.ipv4.conf.default.secure_redirects" = 0;
+    "net.ipv4.conf.all.send_redirects" = 0;
+    "net.ipv4.conf.default.send_redirects" = 0;
+    "net.ipv4.conf.all.accept_source_route" = 0;
+    "net.ipv6.conf.all.accept_redirects" = 0;
+    "net.ipv6.conf.default.accept_redirects" = 0;
+    "net.ipv6.conf.all.accept_source_route" = 0;
   };
 
-  virtualisation.libvirtd.enable = true;
-  programs.virt-manager.enable = true;
-  programs.nix-ld.enable = true;
-  programs.direnv.enable = true;
-
-  programs.wireshark = {
-    enable = true;
-    package = pkgs.wireshark;
-  };
-
-  # Security
+  # Everything inbound is blocked. To catch reverse shells from a lab VPN,
+  # open the port on that interface only:
+  # networking.firewall.interfaces.tun0.allowedTCPPorts = [ 4444 ];
   networking.firewall.enable = true;
 
+  # --- Privacy ---
+
   networking.networkmanager = {
-    wifi.macAddress = "stable-ssid";
+    enable = true;
+    plugins = [ pkgs.networkmanager-openvpn ];
+    wifi.macAddress = "stable-ssid"; # a different MAC for each network
     ethernet.macAddress = "stable";
     connectionConfig = {
-      "ipv4.dhcp-send-hostname" = false;
-      "ipv6.dhcp-send-hostname" = false;
+      # Must be 0: NetworkManager silently ignores "false" here
+      "ipv4.dhcp-send-hostname" = 0;
+      "ipv6.dhcp-send-hostname" = 0;
       "ipv6.ip6-privacy" = 2;
     };
   };
 
+  # Encrypted DNS through Quad9, never falling back to plain text.
+  # If a Wi-Fi login page does not open, set DNSOverTLS to "opportunistic".
   services.resolved = {
     enable = true;
     settings.Resolve = {
@@ -89,35 +113,8 @@ in
       Domains = [ "~." ];
       DNSOverTLS = "true";
       LLMNR = "false";
+      MulticastDNS = "false";
     };
-  };
-
-  security.protectKernelImage = true;
-  boot.kernel.sysctl = {
-    "kernel.kptr_restrict" = 2;
-    "kernel.dmesg_restrict" = 1;
-    "kernel.yama.ptrace_scope" = 1;
-    "net.ipv4.tcp_syncookies" = 1;
-    "net.ipv4.conf.all.rp_filter" = 1;
-    "net.ipv4.conf.default.rp_filter" = 1;
-    "net.ipv4.conf.all.accept_redirects" = 0;
-    "net.ipv4.conf.default.accept_redirects" = 0;
-    "net.ipv6.conf.all.accept_redirects" = 0;
-    "net.ipv6.conf.default.accept_redirects" = 0;
-    "net.ipv4.conf.all.send_redirects" = 0;
-    "net.ipv4.conf.all.accept_source_route" = 0;
-    "net.ipv6.conf.all.accept_source_route" = 0;
-  };
-
-  security.sudo.execWheelOnly = true;
-
-  hardware.enableRedistributableFirmware = true;
-  services.fwupd.enable = true;
-
-  system.autoUpgrade = {
-    enable = true;
-    dates = "weekly";
-    allowReboot = false;
   };
 
   environment.etc."brave/policies/managed/privacy.json".text = builtins.toJSON {
@@ -133,13 +130,39 @@ in
     BraveAIChatEnabled = false;
   };
 
-  # Packages
-  environment.systemPackages = with pkgs; [
-    brave
-    zed-editor
-    gnome-tweaks
+  # --- Programs ---
 
-    # Core
+  # Lets /etc/hosts be edited for lab machines; a rebuild resets it
+  environment.etc.hosts.mode = "0644";
+
+  virtualisation.docker.rootless = {
+    enable = true;
+    setSocketVariable = true;
+  };
+
+  virtualisation.libvirtd.enable = true;
+  programs.virt-manager.enable = true;
+
+  programs.wireshark = {
+    enable = true;
+    package = pkgs.wireshark;
+  };
+
+  programs.nix-ld.enable = true; # run downloaded binaries
+  programs.direnv.enable = true;
+
+  environment.systemPackages = with pkgs; [
+    # Daily
+    brave
+    tor-browser
+    zed-editor
+    keepassxc
+    vlc
+    spotify
+    qbittorrent
+    obs-studio
+
+    # Command line
     git
     gh
     lazygit
@@ -147,10 +170,9 @@ in
     tmux
     curl
     wget
-    unzip
     zip
-
-    # CLI
+    unzip
+    file
     ripgrep
     fd
     fzf
@@ -163,7 +185,7 @@ in
     gcc
     gnumake
     cmake
-    python3
+    (python3.withPackages (ps: with ps; [ requests pwntools ]))
     nodejs
     go
     rustup
@@ -171,9 +193,28 @@ in
 
     # Network
     nmap
+    masscan
+    rustscan
     tcpdump
-    netcat-gnu
+    netcat-openbsd
+    socat
+    bettercap
+    responder
+    proxychains-ng
+    openvpn
+    wireguard-tools
+
+    # Wireless
     aircrack-ng
+    hcxtools
+    hcxdumptool
+
+    # Recon
+    amass
+    subfinder
+    httpx
+    theharvester
+    whatweb
 
     # Web
     burpsuite
@@ -181,99 +222,54 @@ in
     sqlmap
     ffuf
     gobuster
+    feroxbuster
     nikto
+    nuclei
+    wpscan
 
     # Passwords
     john
     hashcat
     thc-hydra
+    wordlists # rockyou, SecLists and more, run `wordlists` to find them
 
-    # Exploitation and reversing
+    # Windows and Active Directory
+    netexec
+    python3Packages.impacket
+    evil-winrm
+    enum4linux-ng
+    samba
+    bloodhound-py
+
+    # Exploitation
     metasploit
+    exploitdb
+
+    # Reversing
     ghidra
+    radare2
+    gdb
+    gef
+    strace
+    ltrace
+
+    # Forensics
     binwalk
     exiftool
-  ] ++ extensions;
-
-  # GNOME settings
-  programs.dconf.enable = true;
-  programs.dconf.profiles.user.databases = [
-    {
-      settings = {
-        "org/gnome/desktop/wm/preferences" = {
-          button-layout = "close,minimize,maximize:";
-        };
-
-        "org/gnome/desktop/interface" = {
-          clock-format = "12h";
-          enable-hot-corners = false;
-        };
-
-        "org/gnome/desktop/peripherals/touchpad" = {
-          tap-to-click = true;
-          natural-scroll = true;
-          two-finger-scrolling-enabled = true;
-        };
-
-        "org/gnome/system/location" = {
-          enabled = false;
-        };
-
-        "org/gnome/desktop/privacy" = {
-          remember-recent-files = false;
-          remove-old-trash-files = true;
-          remove-old-temp-files = true;
-          old-files-age = lib.gvariant.mkUint32 7;
-          report-technical-problems = false;
-          send-software-usage-stats = false;
-        };
-
-        "org/gnome/desktop/session" = {
-          idle-delay = lib.gvariant.mkUint32 300;
-        };
-
-        "org/gnome/desktop/screensaver" = {
-          lock-enabled = true;
-          lock-delay = lib.gvariant.mkUint32 0;
-        };
-
-        "org/gnome/desktop/notifications" = {
-          show-in-lock-screen = false;
-        };
-
-        "org/gnome/mutter" = {
-          center-new-windows = true;
-        };
-
-        "org/gnome/shell" = {
-          disable-user-extensions = false;
-          enabled-extensions = map (e: e.extensionUuid) extensions;
-          favorite-apps = [
-            "org.gnome.Nautilus.desktop"
-            "brave-browser.desktop"
-            "dev.zed.Zed.desktop"
-            "org.gnome.Console.desktop"
-            "org.gnome.Settings.desktop"
-          ];
-        };
-
-        "org/gnome/shell/extensions/dash-to-dock" = {
-          dock-position = "BOTTOM";
-          extend-height = false;
-          dock-fixed = false;
-          autohide = true;
-          intellihide = true;
-          dash-max-icon-size = lib.gvariant.mkInt32 48;
-          show-trash = true;
-          show-mounts = false;
-          click-action = "minimize";
-          transparency-mode = "DYNAMIC";
-        };
-      };
-    }
+    volatility3
+    sleuthkit
+    foremost
+    steghide
   ];
 
-  # Nix
+  # --- Updates ---
+
+  system.autoUpgrade = {
+    enable = true;
+    dates = "weekly";
+    allowReboot = false;
+  };
+
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
   nix.gc = {
     automatic = true;
@@ -281,6 +277,7 @@ in
     options = "--delete-older-than 14d";
   };
 
-  # !!! Don't forget to change this if you use newer version!
-  system.stateVersion = "26.05";
+  # The NixOS release this machine was first installed with.
+  # Keep it as is when upgrading: it does not control the system version.
+  system.stateVersion = "26.11";
 }
