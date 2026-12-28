@@ -1,7 +1,6 @@
 {
   "auto_install_extensions": {
     "colored-zed-icons-theme": true,
-    "github-theme": true,
   },
   "agent": {
     "sidebar_side": "right",

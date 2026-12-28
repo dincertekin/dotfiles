@@ -78,7 +78,7 @@ Copy the settings file to your editor's config folder:
 | Zed | `%APPDATA%\Zed\settings.json` | `~/.config/zed/settings.json` | `~/.config/zed/settings.json` |
 | VS Code | `%APPDATA%\Code\User\settings.json` | `~/Library/Application Support/Code/User/settings.json` | `~/.config/Code/User/settings.json` |
 
-Zed installs its theme and icons by itself.
+Zed installs its icon theme by itself.
 
 Both setups trust every folder you open without asking. To get the prompt back,
 remove `trust_all_worktrees` (Zed) and `security.workspace.trust.enabled`
