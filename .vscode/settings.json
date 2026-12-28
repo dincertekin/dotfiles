@@ -3,11 +3,10 @@
     "files.trimTrailingWhitespace": false
   },
   "chat.disableAIFeatures": true,
-  "editor.fontFamily": "'SF Mono', monospace",
   "editor.fontSize": 14,
   "editor.formatOnSave": true,
   "editor.guides.bracketPairs": "active",
-  "editor.inlayHints.enabled": "offUnlessPressed", // Hide variable types, ctrl+option to show
+  "editor.inlayHints.enabled": "offUnlessPressed",
   "editor.linkedEditing": true,
   "editor.minimap.enabled": false,
   "editor.unicodeHighlight.ambiguousCharacters": false,
@@ -15,7 +14,7 @@
   "files.autoSave": "onFocusChange",
   "files.insertFinalNewline": true,
   "files.trimTrailingWhitespace": true,
-  "git.blame.editorDecoration.enabled": true, // Git inline blame
+  "git.blame.editorDecoration.enabled": true,
   "security.workspace.trust.enabled": false,
   "telemetry.feedback.enabled": false,
   "telemetry.telemetryLevel": "off",
@@ -24,12 +23,8 @@
   "update.showReleaseNotes": false,
   "window.autoDetectColorScheme": true,
   "window.commandCenter": false,
-  "workbench.activityBar.location": "bottom",
   "workbench.editor.empty.hint": "hidden",
   "workbench.editor.tabActionLocation": "left",
-  "workbench.iconTheme": "material-icon-theme",
   "workbench.layoutControl.enabled": false,
-  "workbench.preferredDarkColorTheme": "GitHub Dark Default",
-  "workbench.preferredLightColorTheme": "GitHub Light Default",
   "workbench.startupEditor": "none"
 }
